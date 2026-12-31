@@ -1,4 +1,11 @@
-// Pawpany 波伴你 © 2026 Lu Studio — only here so that a word from the pet can reach the phone; it keeps no copy of the game
-self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+// Pawpany 波伴你 © 2026 Lu Studio — keeps the game on the phone so that it opens at once, and lets a word from the pet reach the phone
+const BOX = 'pawpany-game', KEY = './__game';
+const fetchGame = async tag => { const r = await fetch('./', { cache: 'no-cache' }); if (!r.ok) throw 0; const b = await r.blob(); if (b.size < 1e6) return new Response(b, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }); const h = { 'Content-Type': 'text/html; charset=utf-8', 'X-Tag': r.headers.get('etag') || r.headers.get('last-modified') || tag || '' }; try { await (await caches.open(BOX)).put(KEY, new Response(b, { headers: h })); } catch (e) {} return new Response(b, { headers: h }); };
+// is there a newer one? A short question, and no longer wait than two seconds for the answer
+const newest = () => new Promise(ok => { const t = setTimeout(() => ok(null), 2000); fetch('./', { method: 'HEAD', cache: 'no-store' }).then(r => { clearTimeout(t); ok(r.ok ? r.headers.get('etag') || r.headers.get('last-modified') : null); }, () => { clearTimeout(t); ok(null); }); });
+const open1 = async () => { let c = null; try { c = await (await caches.open(BOX)).match(KEY); } catch (e) {} if (!c) return fetchGame(); const n = await newest(), o = c.headers.get('X-Tag'), bare = s => (s || '').replace(/^W\//, ''); if (!n || !o || bare(n) === bare(o)) return c; try { return await fetchGame(n); } catch (e) { return c; } };
+self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(fetchGame().catch(() => {})); });
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', e => { const u = new URL(e.request.url), s = new URL(self.registration.scope); if (e.request.mode !== 'navigate' || u.origin !== s.origin || u.pathname !== s.pathname && u.pathname !== s.pathname + 'index.html') return; e.respondWith(open1().catch(() => fetch(e.request))); });
 self.addEventListener('push', e => { let m = {}; try { m = e.data.json(); } catch (x) {} e.waitUntil(self.registration.showNotification(m.t || 'Pawpany', { body: m.b || '……', icon: 'icon.png', tag: m.k || 'pet', renotify: true })); });
 self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(L => { const c = L.find(q => 'focus' in q); return c ? c.focus() : self.clients.openWindow('./'); })); });
